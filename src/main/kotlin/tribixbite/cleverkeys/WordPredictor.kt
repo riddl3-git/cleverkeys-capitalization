@@ -746,6 +746,14 @@ class WordPredictor : Predictor {
     private var wordOrigins: WordOrigins? = WordOrigins.NONE
 
     /**
+     * How the primary list's words are written mid-sentence ([WordCase]: German nouns, names),
+     * published with the dictionary. Nullable for the same reason as [wordOrigins]; null reads as
+     * [WordCase.NONE].
+     */
+    @Volatile
+    private var wordCase: WordCase? = WordCase.NONE
+
+    /**
      * The blocked correction targets for the current origin table and language set, rebuilt only
      * by [refreshCorrectionGate] (dictionary load, secondary load/unload, shutdown), never per
      * keystroke. Until a load publishes origins it is [CorrectionGate.OPEN]: absent-until-loaded
@@ -922,6 +930,7 @@ class WordPredictor : Predictor {
         customAndUserWords = emptySet()
         contractionAliases = emptyMap()
         wordOrigins = WordOrigins.NONE
+        wordCase = WordCase.NONE
         correctionGate = CorrectionGate.OPEN
         correctionTargetsCache = null
         userWordOriginalCase.clear()
@@ -1589,12 +1598,17 @@ class WordPredictor : Predictor {
      * Issue #72: Apply original case from user dictionary to a word.
      * If user added "Boston" to dictionary, this transforms "boston" → "Boston".
      *
+     * Otherwise a word of the primary list gets its written form ([WordCase]: "haus" → "Haus"),
+     * unless the user added it to the personal dictionary in lowercase.
+     *
      * @param word Word to potentially restore case for (should be lowercase)
-     * @return Word with original case if found in user dictionary, otherwise unchanged
+     * @return Word with original case if found in user dictionary or the case table, otherwise unchanged
      */
     fun applyUserWordCase(word: String): String {
         val lowerWord = word.lowercase()
-        return userWordOriginalCase[lowerWord] ?: word
+        userWordOriginalCase[lowerWord]?.let { return it }
+        if (lowerWord in customAndUserWords) return word
+        return wordCase?.displayOf(word) ?: word
     }
 
     /**
@@ -2447,6 +2461,7 @@ class WordPredictor : Predictor {
         // Which list words are another language's: autocorrect never corrects to them unless that
         // language is active too (CorrectionTargets).
         wordOrigins = readWordOrigins(context, language)
+        wordCase = readWordCase(context, language, primarySwissSpelling)
 
         // Set the N-gram model language to match the dictionary
         setLanguage(language)
@@ -2472,6 +2487,30 @@ class WordPredictor : Predictor {
         } catch (e: Exception) {
             Log.e(TAG, "Word origins for '$language' malformed; every word treated as native", e)
             WordOrigins.NONE
+        }
+    }
+
+    /**
+     * [language]'s bundled case table, or [WordCase.NONE] when it ships none or the asset cannot
+     * be read (logged: words then stay lowercase, as before). [swiss]: respelled like the list.
+     */
+    private fun readWordCase(context: Context, language: String, swiss: Boolean): WordCase {
+        val stream = try {
+            context.assets.open(WordCase.assetName(language))
+        } catch (e: java.io.FileNotFoundException) {
+            return WordCase.NONE
+        } catch (e: java.io.IOException) {
+            Log.w(TAG, "Word case table for '$language' unreadable", e)
+            return WordCase.NONE
+        }
+        return try {
+            val table = stream.bufferedReader().use { WordCase.parse(it) }
+            if (swiss) table.respelled(SwissSpelling::fold) else table
+        } catch (e: java.util.concurrent.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Word case table for '$language' malformed; words stay lowercase", e)
+            WordCase.NONE
         }
     }
 
@@ -2503,6 +2542,8 @@ class WordPredictor : Predictor {
             private var loadedCustomWords: Set<String> = emptySet()
             /** The list's word origins, read beside it and published with it ([wordOrigins]). */
             private var loadedOrigins: WordOrigins = WordOrigins.NONE
+            /** The list's case table, read beside it and published with it ([wordCase]). */
+            private var loadedCaseTable: WordCase = WordCase.NONE
             /** D2: whether this load respelled the list ([primarySwissSpelling] once published). */
             private var loadedSwissSpelling = false
 
@@ -2545,6 +2586,7 @@ class WordPredictor : Predictor {
                 val foldedCustomWords = customWords.mapTo(HashSet()) { ArabicScriptFold.fold(it, language) }
                 loadedCustomWords = foldedCustomWords
                 loadedOrigins = readWordOrigins(ctx, language)
+                loadedCaseTable = readWordCase(ctx, language, loadedSwissSpelling)
 
                 return foldedCustomWords
             }
@@ -2571,6 +2613,7 @@ class WordPredictor : Predictor {
                 shadowedBaseFrequencies.putAll(loadedBaseFrequencies)
                 contractionAliases = loadedAliases
                 wordOrigins = loadedOrigins
+                wordCase = loadedCaseTable
 
                 // Set the N-gram model language
                 setLanguage(language)
@@ -4327,7 +4370,23 @@ class WordPredictor : Predictor {
         // [Int.MIN_VALUE] is the eval's "no secondary step" (the recursive primary-only reading):
         // the apostrophe route is a multilingual step, so it is skipped there.
         if (secondaryBypassMargin == Int.MIN_VALUE) return result
-        return apostropheContractionReading(typedWord, result) ?: result
+        return withListCase(typedWord, apostropheContractionReading(typedWord, result) ?: result)
+    }
+
+    /**
+     * [result] in its written form ([WordCase]): `haus` + space commits `Haus`, `huas` as well.
+     * Kept as it is when autocorrect is off, the word is below the autocorrect length, it already
+     * carries a capital, it is the user's own word, or it is also a word of the secondary language
+     * (German + English `hand`, where the typed case is the only evidence).
+     */
+    private fun withListCase(typedWord: String, result: String): String {
+        val table = wordCase ?: return result
+        if (table.size == 0 || config?.autocorrect_enabled != true) return result
+        if (typedWord.length < (config?.autocorrect_min_word_length ?: Defaults.AUTOCORRECT_MIN_WORD_LENGTH)) return result
+        val cased = table.displayOf(result)
+        if (cased == result || result in customAndUserWords || typedWord.any { it.isUpperCase() }) return result
+        if (isInSecondaryLexiconExactly(result) && !isSecondaryWordDisabled(result)) return result
+        return cased
     }
 
     /**

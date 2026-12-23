@@ -819,6 +819,7 @@ tasks.register('runPureTests', JavaExec) {
     // export → import of every default setting.
     'tribixbite.cleverkeys.ShippedDictionaryIntegrityTest',
     'tribixbite.cleverkeys.autocorrect.WordOriginsAssetIntegrityTest',
+    'tribixbite.cleverkeys.WordCaseTest',
     'tribixbite.cleverkeys.langpack.PublishedPackDataIntegrityTest',
     'tribixbite.cleverkeys.backup.SettingsDefaultsImportIdentityTest',
     'tribixbite.cleverkeys.AutocorrectDefaultsDriftTest',
