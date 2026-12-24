@@ -318,6 +318,39 @@ files generated with each model:
   scripts/data/tatoeba-contributors-sv.txt
 
 ================================================================================
+German word case table
+================================================================================
+src/main/assets/dictionaries/word_case_de.txt, built by
+scripts/build_word_case.py, says which words of the German list are written with
+a capital. It is derived by counting how words are written in the sources below;
+it contains single words only, no sentence of any source.
+
+  Universal Dependencies German-GSD — Slav Petrov, Wolfgang Seeker, Ryan
+  McDonald, Joakim Nivre, Daniel Zeman, Adriane Boyd, Verena Blaschke
+  https://github.com/UniversalDependencies/UD_German-GSD
+  License: Creative Commons Attribution-ShareAlike 4.0 (CC BY-SA 4.0)
+  https://creativecommons.org/licenses/by-sa/4.0/
+
+  Universal Dependencies German-HDT — Emanuel Borges Völker, Felix Hennig,
+  Arne Köhn, Maximilan Wendt, Verena Blaschke, Nina Böbel, Jacob Lee Suchardt,
+  Leonie Weissweiler
+  https://github.com/UniversalDependencies/UD_German-HDT
+  License: Creative Commons Attribution-ShareAlike 4.0 (CC BY-SA 4.0)
+  https://creativecommons.org/licenses/by-sa/4.0/
+  (annotations; the treebank's text, from heise.de, is distributed for academic
+  use and is not included here)
+
+  de_DE_frami Hunspell dictionary — derived from igerman98, Copyright (C)
+  1998-2016 Björn Jacke, with additions by Franz Michael Baumann
+  https://github.com/LibreOffice/dictionaries/tree/master/de
+  License: GPL v2 or GPL v3; used here under GPL-3.0-only
+
+  Tatoeba — https://tatoeba.org
+  License: Creative Commons Attribution 2.0 France (CC BY 2.0 FR)
+  https://creativecommons.org/licenses/by/2.0/fr/
+  Contributors: scripts/data/tatoeba-contributors-de-wordcase.txt
+
+================================================================================
 Voice input — Moonshine (runtime port and optional voice pack)
 ================================================================================
 CleverKeys' on-device voice input (src/main/kotlin/tribixbite/cleverkeys/stt/
