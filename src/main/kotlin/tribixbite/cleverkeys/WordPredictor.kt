@@ -1607,8 +1607,8 @@ class WordPredictor : Predictor {
     fun applyUserWordCase(word: String): String {
         val lowerWord = word.lowercase()
         userWordOriginalCase[lowerWord]?.let { return it }
-        if (lowerWord in customAndUserWords) return word
-        return wordCase?.displayOf(word) ?: word
+        val cased = wordCase?.displayOf(word) ?: return word
+        return if (cased == word || lowerWord in customAndUserWords) word else cased
     }
 
     /**
